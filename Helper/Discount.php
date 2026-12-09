@@ -1,35 +1,28 @@
 <?php
 
+declare(strict_types=1);
+
 namespace MageSuite\Discount\Helper;
 
 class Discount extends \Magento\Framework\App\Helper\AbstractHelper
 {
-    protected \MageSuite\Discount\Helper\Configuration $configuration;
-    protected \MageSuite\Discount\Model\Command\GetMaxPriceForConfigurableProduct $getMaxPriceForConfigurableProduct;
-    protected \MageSuite\Discount\Model\Command\GetSalePercentage $getSalePercentage;
-    protected \MageSuite\Discount\Model\Container\ProductPriceData $container;
-    protected \MageSuite\Discount\Model\AddChildrenWithPricesToLoadedItems $addChildrenWithPricesToLoadedItems;
-
     /**
-     * Product Sku => salePercentage
+     * @var array<string, array<string, int>> Product Sku => salePercentage
      */
     protected array $cachedSalePercentage;
 
+    protected array $configurableDiscountsByProduct = [];
+
     public function __construct(
         \Magento\Framework\App\Helper\Context $context,
-        \MageSuite\Discount\Model\Command\GetSalePercentage $getSalePercentage,
-        \MageSuite\Discount\Helper\Configuration $configuration,
-        \MageSuite\Discount\Model\Command\GetMaxPriceForConfigurableProduct $getMaxPriceForConfigurableProduct,
-        \MageSuite\Discount\Model\Container\ProductPriceData $container,
-        \MageSuite\Discount\Model\AddChildrenWithPricesToLoadedItems $addChildrenWithPricesToLoadedItems
+        protected \MageSuite\Discount\Model\Command\GetSalePercentage $getSalePercentage,
+        protected \MageSuite\Discount\Helper\Configuration $configuration,
+        protected \MageSuite\Discount\Model\Command\GetMaxPriceForConfigurableProduct $getMaxPriceForConfigurableProduct,
+        protected \MageSuite\Discount\Model\Container\ProductPriceData $container,
+        protected \MageSuite\Discount\Model\AddChildrenWithPricesToLoadedItems $addChildrenWithPricesToLoadedItems,
+        protected \MageSuite\Discount\Model\Command\GetCurrentRulePriceContext $getCurrentRulePriceContext
     ) {
         parent::__construct($context);
-
-        $this->getSalePercentage = $getSalePercentage;
-        $this->configuration = $configuration;
-        $this->getMaxPriceForConfigurableProduct = $getMaxPriceForConfigurableProduct;
-        $this->container = $container;
-        $this->addChildrenWithPricesToLoadedItems = $addChildrenWithPricesToLoadedItems;
     }
 
     public function isOnSale(\Magento\Catalog\Api\Data\ProductInterface $product, ?float $finalPrice = null): bool
@@ -55,7 +48,7 @@ class Discount extends \Magento\Framework\App\Helper\AbstractHelper
 
         if (
             $product->getTypeId() === \Magento\GroupedProduct\Model\Product\Type\Grouped::TYPE_CODE
-            && $this->configuration->showBiggestDiscountFromChildrenOfGroupedProduct()
+            && $this->configuration->showBiggestGroupedChildrenDiscount()
             && !$isOutOfStock
         ) {
             return $this->getBiggestSalePercentageFromChildrenOfGroupedProduct($product, $finalPrice);
@@ -80,13 +73,41 @@ class Discount extends \Magento\Framework\App\Helper\AbstractHelper
             return [];
         }
 
+        $productKey = sprintf('%d_%d', $product->getId(), $product->getStoreId());
+
+        if (!isset($this->configurableDiscountsByProduct[$productKey])) {
+            $this->configurableDiscountsByProduct[$productKey] = $this->calculateConfigurableDiscounts($product);
+        }
+
+        return $this->configurableDiscountsByProduct[$productKey];
+    }
+
+    protected function preloadRulePrices(array $productIds): void
+    {
+        if (!$this->configuration->isRulePricesPreloadEnabled()) {
+            $this->container->initProducts($productIds);
+
+            return;
+        }
+
+        $context = $this->getCurrentRulePriceContext->execute();
+
+        if ($context === null) {
+            return;
+        }
+
+        $this->container->initProductsForContext($productIds, $context);
+    }
+
+    protected function calculateConfigurableDiscounts(\Magento\Catalog\Api\Data\ProductInterface $product): array
+    {
         $childrenProducts = $this->getChildrenProducts($product);
 
         $productIds = array_map(function ($product) {
             return (int)$product->getId();
         }, $childrenProducts);
 
-        $this->container->initProducts($productIds);
+        $this->preloadRulePrices($productIds);
 
         $configurableDiscounts = [];
         $maxConfigurablePrice = $this->getMaxPriceForConfigurableProduct->execute($product);
