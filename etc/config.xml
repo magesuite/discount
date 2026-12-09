@@ -9,6 +9,7 @@
                 <is_special_price_resolver_enabled>0</is_special_price_resolver_enabled>
                 <sale_percentage_calculation_type>cheapest_simple_special_to_most_expensive_regular</sale_percentage_calculation_type>
                 <show_biggest_discount_from_children_of_grouped_product>0</show_biggest_discount_from_children_of_grouped_product>
+                <is_rule_prices_preload_enabled>0</is_rule_prices_preload_enabled>
             </frontend>
         </catalog>
     </default>

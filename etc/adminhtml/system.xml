@@ -31,6 +31,12 @@
                     <comment>Settings for Grouped Products. When enabled returned discount will be higher value from all children.</comment>
                     <frontend_class>cs-csfeature__logo</frontend_class>
                 </field>
+                <field id="is_rule_prices_preload_enabled" translate="label comment" type="select" sortOrder="390" showInDefault="1" showInWebsite="1" showInStore="1" canRestore="1">
+                    <label>Preload Catalog Rule Prices of Configurable Product Variants</label>
+                    <source_model>Magento\Config\Model\Config\Source\Yesno</source_model>
+                    <comment>When enabled, catalog rule prices of all variants of a configurable product are loaded with one query for the current date, website and customer group instead of one query per variant.</comment>
+                    <frontend_class>cs-csfeature__logo</frontend_class>
+                </field>
             </group>
         </section>
     </system>
